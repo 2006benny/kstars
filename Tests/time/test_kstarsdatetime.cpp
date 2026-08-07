@@ -15,6 +15,17 @@
 #include <QTimeZone>
 #include <QString>
 #include <cmath>
+#include <ctime>
+
+// Make the C library pick up a change to $TZ.
+static void refreshTimeZone()
+{
+#ifdef Q_OS_WIN
+    _tzset();
+#else
+    tzset();
+#endif
+}
 
 // ── Tolerance constants ─────────────────────────────────────────────────────
 // One millisecond expressed in Julian Days
@@ -169,6 +180,55 @@ void TestKStarsDateTime::testCopyConstructorAndAssignment()
     // Modifying the copy must not affect the original
     copy.setDJD(static_cast<long double>(J2000) + 1.0L);
     QCOMPARE(original.djd(), static_cast<long double>(J2000));
+}
+
+/**
+ * @brief Copying or assigning a KStarsDateTime must preserve its time specification.
+ *
+ * Regression test. The copy constructor and the assignment operator used
+ * QDateTime::setTimeSpec() to carry the source specification over. In Qt5 that call
+ * cannot represent Qt::TimeZone and silently downgrades it to Qt::LocalTime, i.e.
+ * the *system* time zone. KStarsDateTime(date, time) defaults its timeZone argument
+ * to QTimeZone("UTC"), so a UTC timestamp -- such as a FITS DATE-OBS recorded by
+ * FITSData -- became a local one as soon as it was copied. gst() subsequently
+ * subtracted offsetFromUtc() from a value that was already UT, shifting sidereal
+ * time (and every alt/az derived from it) by the system UTC offset.
+ *
+ * A non-UTC system zone is forced here so the regression is visible on build hosts
+ * running in UTC, where the original defect is invisible.
+ */
+void TestKStarsDateTime::testTimeZoneSurvivesCopy()
+{
+    const bool hadTZ = !qgetenv("TZ").isNull();
+    const QByteArray savedTZ = qgetenv("TZ");
+    qputenv("TZ", "EST5EDT,M3.2.0,M11.1.0");
+    refreshTimeZone();
+
+    // A FITS DATE-OBS timestamp, in UTC, built the way FITSData builds it.
+    const KStarsDateTime observed(QDate(2026, 8, 7), QTime(5, 27, 55));
+    QCOMPARE(observed.offsetFromUtc(), 0);
+    const double gstObserved = observed.gst().Degrees();
+
+    const KStarsDateTime copied(observed);
+    QCOMPARE(copied.offsetFromUtc(), 0);
+    QCOMPARE(static_cast<double>(copied.djd()), static_cast<double>(observed.djd()));
+    QVERIFY(std::abs(copied.gst().Degrees() - gstObserved) < 1e-9);
+
+    KStarsDateTime assigned;
+    assigned = observed;
+    QCOMPARE(assigned.offsetFromUtc(), 0);
+    QVERIFY(std::abs(assigned.gst().Degrees() - gstObserved) < 1e-9);
+
+    // An explicit non-zero offset must survive the copy as well.
+    const KStarsDateTime offsetDt(QDate(2026, 8, 7), QTime(5, 27, 55), QTimeZone(3600));
+    const KStarsDateTime offsetCopy(offsetDt);
+    QCOMPARE(offsetCopy.offsetFromUtc(), 3600);
+
+    if (hadTZ)
+        qputenv("TZ", savedTZ);
+    else
+        qunsetenv("TZ");
+    refreshTimeZone();
 }
 
 // ============================================================================

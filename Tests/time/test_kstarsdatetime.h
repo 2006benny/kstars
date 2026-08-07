@@ -45,6 +45,7 @@ class TestKStarsDateTime : public QObject
         void testDateTimeConstructor();
         void testQDateTimeConstructor();
         void testCopyConstructorAndAssignment();
+        void testTimeZoneSurvivesCopy();
 
         // ----- Mutators -----
         void testSetDJD();
