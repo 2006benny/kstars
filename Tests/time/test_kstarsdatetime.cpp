@@ -219,6 +219,16 @@ void TestKStarsDateTime::testTimeZoneSurvivesCopy()
     QCOMPARE(assigned.offsetFromUtc(), 0);
     QVERIFY(std::abs(assigned.gst().Degrees() - gstObserved) < 1e-9);
 
+    // addSecs() and addDays() rebuild the value, so they must carry the zone too.
+    // SkyPoint::timeTransformed() reaches gst() through addSecs(), which is the
+    // path the polar alignment assistant takes for every plate-solved frame.
+    const KStarsDateTime shifted = observed.addSecs(0.0);
+    QCOMPARE(shifted.offsetFromUtc(), 0);
+    QVERIFY(std::abs(shifted.gst().Degrees() - gstObserved) < 1e-9);
+
+    const KStarsDateTime nextDay = observed.addDays(1);
+    QCOMPARE(nextDay.offsetFromUtc(), 0);
+
     // An explicit non-zero offset must survive the copy as well.
     const KStarsDateTime offsetDt(QDate(2026, 8, 7), QTime(5, 27, 55), QTimeZone(3600));
     const KStarsDateTime offsetCopy(offsetDt);

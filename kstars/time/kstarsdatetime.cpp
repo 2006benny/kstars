@@ -13,39 +13,6 @@
 
 #include <kstars_debug.h>
 
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-namespace
-{
-/**
- * Copy the time specification of @p source onto @p target, keeping the date and
- * time components untouched.
- *
- * QDateTime::setTimeSpec() cannot carry every specification in Qt5: it downgrades
- * Qt::TimeZone to Qt::LocalTime (i.e. the *system* time zone) and Qt::OffsetFromUTC
- * to Qt::UTC. That silently broke every KStarsDateTime built from an explicit
- * QTimeZone -- including KStarsDateTime(date, time), whose timeZone argument
- * defaults to QTimeZone("UTC") -- because copying or assigning it turned a UTC
- * timestamp into a local one. gst() then subtracted offsetFromUtc() from a value
- * that was already UT, shifting sidereal time by the system UTC offset.
- */
-void copyTimeSpec(QDateTime &target, const QDateTime &source)
-{
-    switch (source.timeSpec())
-    {
-        case Qt::TimeZone:
-            target.setTimeZone(source.timeZone());
-            break;
-        case Qt::OffsetFromUTC:
-            target.setOffsetFromUtc(source.offsetFromUtc());
-            break;
-        default:
-            target.setTimeSpec(source.timeSpec());
-            break;
-    }
-}
-}
-#endif
-
 KStarsDateTime::KStarsDateTime() : QDateTime()
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -67,7 +34,7 @@ KStarsDateTime &KStarsDateTime::operator=(const KStarsDateTime &kdt) noexcept
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     setTimeZone(kdt.timeZone());
 #else
-    copyTimeSpec(*this, kdt);
+    KStarsDateTimePrivate::copyTimeSpec(*this, kdt);
 #endif
     //utcoffset deprecated
     //setUtcOffset(kdt.utcOffset());
@@ -94,7 +61,7 @@ KStarsDateTime::KStarsDateTime(const QDateTime &qdt) : QDateTime(qdt) //, QDateT
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     setTimeZone(qdt.timeZone());
 #else
-    copyTimeSpec(*this, qdt);
+    KStarsDateTimePrivate::copyTimeSpec(*this, qdt);
 #endif
     //setUtcOffset(qdt.utcOffset());
 }
@@ -205,7 +172,7 @@ KStarsDateTime KStarsDateTime::addSecs(double s) const
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     kdt.setTimeZone(timeZone());
 #else
-    kdt.setTimeSpec(timeSpec());
+    KStarsDateTimePrivate::copyTimeSpec(kdt, *this);
 #endif
     return kdt;
 }
