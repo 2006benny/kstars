@@ -15,6 +15,41 @@
 
 class dms;
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+namespace KStarsDateTimePrivate
+{
+/**
+ * Copy the time specification of @p source onto @p target, leaving the date and
+ * time components untouched.
+ *
+ * QDateTime::setTimeSpec() cannot carry every specification in Qt5. Given
+ * Qt::TimeZone it silently falls back to Qt::LocalTime -- the *system* zone --
+ * and given Qt::OffsetFromUTC it falls back to Qt::UTC, dropping the offset.
+ * Since KStarsDateTime's QDate/QTime constructor takes a QTimeZone (defaulting
+ * to UTC), every value built that way is a Qt::TimeZone one, so plain
+ * setTimeSpec() turns it local as soon as it is copied or offset.
+ *
+ * Qt6 replaced the whole Qt::TimeSpec API with QTimeZone and is not affected,
+ * hence the version guard.
+ */
+inline void copyTimeSpec(QDateTime &target, const QDateTime &source)
+{
+    switch (source.timeSpec())
+    {
+        case Qt::TimeZone:
+            target.setTimeZone(source.timeZone());
+            break;
+        case Qt::OffsetFromUTC:
+            target.setOffsetFromUtc(source.offsetFromUtc());
+            break;
+        default:
+            target.setTimeSpec(source.timeSpec());
+            break;
+    }
+}
+}
+#endif
+
 /** @class KStarsDateTime
  *@short Extension of QDateTime for KStars
  *KStarsDateTime can represent the date/time as a Julian Day, using a long double,
