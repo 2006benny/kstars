@@ -96,9 +96,20 @@ bool PAC::startCorrection(double azError, double altError)
 {
     // The updated PACInterface uses PAC_MANUAL_ADJUSTMENT to trigger axis movement.
     // Both azimuth and altitude steps are written together in a single property send.
-    // Sign convention (mirrors PACInterface):
-    //   azError  > 0 → East,  azError  < 0 → West
-    //   altError > 0 → North, altError < 0 → South
+    //
+    // The arguments are *errors*, the property elements are *movements*, and the two
+    // use opposite signs, so the errors must be negated here:
+    //
+    //   PolarAlign (see polaralign.h): azimuthError  = axisAz  - 0
+    //                                  altitudeError = axisAlt - latitude
+    //     => a positive error means the polar axis sits East of / above the pole,
+    //        and must be moved West / down to correct it.
+    //
+    //   PACInterface (see indipacinterface.h): MANUAL_AZ_STEP  > 0 → East,  < 0 → West
+    //                                          MANUAL_ALT_STEP > 0 → North, < 0 → South
+    //
+    // Sending the raw errors drives both axes away from the pole, roughly doubling
+    // the error on the first iteration.
     auto manualNP = getNumber("PAC_MANUAL_ADJUSTMENT");
     if (!manualNP)
         return false;
@@ -108,8 +119,8 @@ bool PAC::startCorrection(double azError, double altError)
     if (!azNP || !altNP)
         return false;
 
-    azNP->setValue(azError);
-    altNP->setValue(altError);
+    azNP->setValue(-azError);
+    altNP->setValue(-altError);
     sendNewProperty(manualNP);
 
     return true;
@@ -139,11 +150,15 @@ bool PAC::moveAZ(double degrees)
     if (!manualNP)
         return false;
 
-    auto azNP = manualNP.findWidgetByName("MANUAL_AZ_STEP");
-    if (!azNP)
+    auto azNP  = manualNP.findWidgetByName("MANUAL_AZ_STEP");
+    auto altNP = manualNP.findWidgetByName("MANUAL_ALT_STEP");
+    if (!azNP || !altNP)
         return false;
 
+    // The whole vector is sent, so the untouched element would otherwise carry
+    // over its previous value and nudge the altitude axis as well.
     azNP->setValue(degrees);
+    altNP->setValue(0);
     sendNewProperty(manualNP);
 
     return true;
@@ -155,11 +170,14 @@ bool PAC::moveALT(double degrees)
     if (!manualNP)
         return false;
 
+    auto azNP  = manualNP.findWidgetByName("MANUAL_AZ_STEP");
     auto altNP = manualNP.findWidgetByName("MANUAL_ALT_STEP");
-    if (!altNP)
+    if (!azNP || !altNP)
         return false;
 
+    // Same as moveAZ(): zero the other axis so it is not moved a second time.
     altNP->setValue(degrees);
+    azNP->setValue(0);
     sendNewProperty(manualNP);
 
     return true;

@@ -54,8 +54,14 @@ class PAC : public ConcreteDevice
     public Q_SLOTS:
         /**
          * @brief startCorrection Start an automated polar alignment correction.
-         * @param azError Azimuth error in degrees (positive = polar axis displaced East).
-         * @param altError Altitude error in degrees (positive = polar axis too high).
+         *
+         * Takes the *measured errors*, not the movements to perform: the errors are
+         * negated internally to obtain the PACInterface movement steps.
+         *
+         * @param azError Azimuth error in degrees (positive = polar axis displaced East,
+         *                so the mount is moved West).
+         * @param altError Altitude error in degrees (positive = polar axis too high,
+         *                 so the mount is moved South/down).
          * @return True if the command was sent successfully, false otherwise.
          */
         Q_SCRIPTABLE bool startCorrection(double azError, double altError);
