@@ -34,7 +34,7 @@ KStarsDateTime &KStarsDateTime::operator=(const KStarsDateTime &kdt) noexcept
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     setTimeZone(kdt.timeZone());
 #else
-    setTimeSpec(kdt.timeSpec());
+    KStarsDateTimePrivate::copyTimeSpec(*this, kdt);
 #endif
     //utcoffset deprecated
     //setUtcOffset(kdt.utcOffset());
@@ -61,7 +61,7 @@ KStarsDateTime::KStarsDateTime(const QDateTime &qdt) : QDateTime(qdt) //, QDateT
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     setTimeZone(qdt.timeZone());
 #else
-    setTimeSpec(qdt.timeSpec());
+    KStarsDateTimePrivate::copyTimeSpec(*this, qdt);
 #endif
     //setUtcOffset(qdt.utcOffset());
 }
@@ -172,7 +172,7 @@ KStarsDateTime KStarsDateTime::addSecs(double s) const
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     kdt.setTimeZone(timeZone());
 #else
-    kdt.setTimeSpec(timeSpec());
+    KStarsDateTimePrivate::copyTimeSpec(kdt, *this);
 #endif
     return kdt;
 }

@@ -152,7 +152,7 @@ class KStarsDateTime : public QDateTime
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
             kdt.setTimeZone(timeZone());
 #else
-            kdt.setTimeSpec(timeSpec());
+            KStarsDateTimePrivate::copyTimeSpec(kdt, *this);
 #endif
             return kdt;
         }
