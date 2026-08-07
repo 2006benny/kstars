@@ -15,6 +15,17 @@
 #include <QTimeZone>
 #include <QString>
 #include <cmath>
+#include <ctime>
+
+// Make the C library pick up a change to $TZ.
+static void refreshTimeZone()
+{
+#ifdef Q_OS_WIN
+    _tzset();
+#else
+    tzset();
+#endif
+}
 
 // ── Tolerance constants ─────────────────────────────────────────────────────
 // One millisecond expressed in Julian Days
@@ -23,6 +34,11 @@ static constexpr double JD_MS_TOL = 1.0 / 86400000.0;
 static constexpr double JD_SEC_TOL = 1.0 / 86400.0;
 // Two seconds in Julian Days (generous for GST round-trip)
 static constexpr double JD_2SEC_TOL = 2.0 / 86400.0;
+// Tolerance in degrees when comparing two sidereal times that differ only by a
+// round-trip through setDJD(), which rebuilds the clock from a long double
+// Julian day and truncates to integer milliseconds. That costs under 1 ms, i.e.
+// well under 1e-5 deg; the time-zone defect this guards against is 60 deg.
+static constexpr double GST_DEG_TOL = 1.0e-4;
 
 // ── Constructor ─────────────────────────────────────────────────────────────
 TestKStarsDateTime::TestKStarsDateTime() : QObject()
@@ -169,6 +185,65 @@ void TestKStarsDateTime::testCopyConstructorAndAssignment()
     // Modifying the copy must not affect the original
     copy.setDJD(static_cast<long double>(J2000) + 1.0L);
     QCOMPARE(original.djd(), static_cast<long double>(J2000));
+}
+
+/**
+ * @brief Copying or assigning a KStarsDateTime must preserve its time specification.
+ *
+ * The copy constructor, the assignment operator, addSecs() and addDays() all carry
+ * the source specification over with QDateTime::setTimeSpec(). In Qt5 that call
+ * cannot represent Qt::TimeZone and silently downgrades it to Qt::LocalTime, i.e.
+ * the *system* time zone. KStarsDateTime(date, time) defaults its timeZone argument
+ * to QTimeZone("UTC"), so a UTC timestamp -- such as a FITS DATE-OBS recorded by
+ * FITSData -- turns into a local one as soon as it is copied or offset. gst() then
+ * subtracts offsetFromUtc() from a value that is already UT, shifting sidereal time,
+ * and every alt/az derived from it, by the system UTC offset.
+ *
+ * A non-UTC system zone is forced here so the defect is visible on build hosts
+ * running in UTC, where it otherwise cannot be reproduced.
+ */
+void TestKStarsDateTime::testTimeZoneSurvivesCopy()
+{
+    const bool hadTZ = !qgetenv("TZ").isNull();
+    const QByteArray savedTZ = qgetenv("TZ");
+    qputenv("TZ", "EST5EDT,M3.2.0,M11.1.0");
+    refreshTimeZone();
+
+    // A FITS DATE-OBS timestamp, in UTC, built the way FITSData builds it.
+    const KStarsDateTime observed(QDate(2026, 8, 7), QTime(5, 27, 55));
+    QCOMPARE(observed.offsetFromUtc(), 0);
+    const double gstObserved = observed.gst().Degrees();
+
+    const KStarsDateTime copied(observed);
+    QCOMPARE(copied.offsetFromUtc(), 0);
+    QCOMPARE(static_cast<double>(copied.djd()), static_cast<double>(observed.djd()));
+    QVERIFY(std::abs(copied.gst().Degrees() - gstObserved) < GST_DEG_TOL);
+
+    KStarsDateTime assigned;
+    assigned = observed;
+    QCOMPARE(assigned.offsetFromUtc(), 0);
+    QVERIFY(std::abs(assigned.gst().Degrees() - gstObserved) < GST_DEG_TOL);
+
+    // addSecs() and addDays() rebuild the value, so they must carry the zone too.
+    // SkyPoint::timeTransformed() reaches gst() through addSecs(), which is the
+    // path the polar alignment assistant takes for every plate-solved frame.
+    const KStarsDateTime shifted = observed.addSecs(0.0);
+    QCOMPARE(shifted.offsetFromUtc(), 0);
+    QVERIFY(std::abs(shifted.gst().Degrees() - gstObserved) < GST_DEG_TOL);
+
+    const KStarsDateTime nextDay = observed.addDays(1);
+    QCOMPARE(nextDay.offsetFromUtc(), 0);
+
+    // An explicit non-zero offset must survive the copy as well.
+    const KStarsDateTime offsetDt(QDate(2026, 8, 7), QTime(5, 27, 55), QTimeZone(3600));
+    const KStarsDateTime offsetCopy(offsetDt);
+    QCOMPARE(offsetCopy.offsetFromUtc(), 3600);
+
+    if (hadTZ)
+        qputenv("TZ", savedTZ);
+    else
+        qunsetenv("TZ");
+    refreshTimeZone();
 }
 
 // ============================================================================
