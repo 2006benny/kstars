@@ -34,6 +34,11 @@ static constexpr double JD_MS_TOL = 1.0 / 86400000.0;
 static constexpr double JD_SEC_TOL = 1.0 / 86400.0;
 // Two seconds in Julian Days (generous for GST round-trip)
 static constexpr double JD_2SEC_TOL = 2.0 / 86400.0;
+// Tolerance in degrees when comparing two sidereal times that differ only by a
+// round-trip through setDJD(), which rebuilds the clock from a long double
+// Julian day and truncates to integer milliseconds. That costs under 1 ms, i.e.
+// well under 1e-5 deg; the time-zone defect this guards against is 60 deg.
+static constexpr double GST_DEG_TOL = 1.0e-4;
 
 // ── Constructor ─────────────────────────────────────────────────────────────
 TestKStarsDateTime::TestKStarsDateTime() : QObject()
@@ -212,19 +217,19 @@ void TestKStarsDateTime::testTimeZoneSurvivesCopy()
     const KStarsDateTime copied(observed);
     QCOMPARE(copied.offsetFromUtc(), 0);
     QCOMPARE(static_cast<double>(copied.djd()), static_cast<double>(observed.djd()));
-    QVERIFY(std::abs(copied.gst().Degrees() - gstObserved) < 1e-9);
+    QVERIFY(std::abs(copied.gst().Degrees() - gstObserved) < GST_DEG_TOL);
 
     KStarsDateTime assigned;
     assigned = observed;
     QCOMPARE(assigned.offsetFromUtc(), 0);
-    QVERIFY(std::abs(assigned.gst().Degrees() - gstObserved) < 1e-9);
+    QVERIFY(std::abs(assigned.gst().Degrees() - gstObserved) < GST_DEG_TOL);
 
     // addSecs() and addDays() rebuild the value, so they must carry the zone too.
     // SkyPoint::timeTransformed() reaches gst() through addSecs(), which is the
     // path the polar alignment assistant takes for every plate-solved frame.
     const KStarsDateTime shifted = observed.addSecs(0.0);
     QCOMPARE(shifted.offsetFromUtc(), 0);
-    QVERIFY(std::abs(shifted.gst().Degrees() - gstObserved) < 1e-9);
+    QVERIFY(std::abs(shifted.gst().Degrees() - gstObserved) < GST_DEG_TOL);
 
     const KStarsDateTime nextDay = observed.addDays(1);
     QCOMPARE(nextDay.offsetFromUtc(), 0);
